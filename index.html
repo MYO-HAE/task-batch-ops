@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Task Batch Ops | David Kim</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg-primary: #0a0a0f; --bg-secondary: #12121a; --bg-card: #1a1a24; --bg-hover: #252532;
+      --accent: #6366f1; --accent-glow: rgba(99, 102, 241, 0.3);
+      --success: #22c55e; --warning: #f59e0b; --danger: #ef4444; --info: #3b82f6;
+      --text-primary: #f8fafc; --text-secondary: #94a3b8; --border: rgba(255, 255, 255, 0.08);
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg-primary); color: var(--text-primary); min-height: 100vh; }
+    .bg-gradient { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(ellipse at 20% 20%, rgba(99, 102, 241, 0.15) 0%, transparent 50%), radial-gradient(ellipse at 80% 80%, rgba(239, 68, 68, 0.1) 0%, transparent 50%); pointer-events: none; z-index: 0; }
+    .container { max-width: 1600px; margin: 0 auto; padding: 24px; position: relative; z-index: 1; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon { width: 44px; height: 44px; background: linear-gradient(135deg, var(--accent), #8b5cf6); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+    .brand-text h1 { font-size: 20px; font-weight: 600; }
+    .brand-text p { font-size: 13px; color: var(--text-secondary); }
+    .header-actions { display: flex; gap: 12px; align-items: center; }
+    .btn { padding: 10px 18px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-primary); font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 8px; }
+    .btn:hover { background: var(--bg-hover); border-color: var(--accent); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); }
+    .btn-primary:hover { background: #5558e0; box-shadow: 0 0 20px var(--accent-glow); }
+    .btn-danger { background: var(--danger); border-color: var(--danger); }
+    .btn-danger:hover { background: #dc2626; box-shadow: 0 0 20px rgba(239, 68, 68, 0.3); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .stat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; cursor: pointer; transition: all 0.2s; }
+    .stat-card:hover { background: var(--bg-hover); transform: translateY(-2px); }
+    .stat-card.active { border-color: var(--accent); background: rgba(99, 102, 241, 0.1); }
+    .stat-card.danger { border-color: var(--danger); }
+    .stat-card.danger.active { background: rgba(239, 68, 68, 0.1); }
+    .stat-label { font-size: 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+    .stat-value { font-size: 32px; font-weight: 700; margin-bottom: 4px; }
+    .stat-card.danger .stat-value { color: var(--danger); }
+    .stat-desc { font-size: 12px; color: var(--text-secondary); }
+    .batch-bar { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; opacity: 0; transform: translateY(-10px); transition: all 0.3s; pointer-events: none; }
+    .batch-bar.visible { opacity: 1; transform: translateY(0); pointer-events: all; }
+    .batch-info { display: flex; align-items: center; gap: 12px; }
+    .batch-count { background: var(--accent); color: white; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; }
+    .batch-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .filters { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+    .filter-group { display: flex; align-items: center; gap: 8px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+    .filter-group label { font-size: 12px; color: var(--text-secondary); }
+    .filter-group select { background: transparent; border: none; color: var(--text-primary); font-size: 13px; cursor: pointer; outline: none; }
+    .filter-group select option { background: var(--bg-card); }
+    .search-input { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; color: var(--text-primary); font-size: 13px; min-width: 240px; }
+    .search-input::placeholder { color: var(--text-secondary); }
+    .task-table-container { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .task-table { width: 100%; border-collapse: collapse; }
+    .task-table th { background: var(--bg-secondary); padding: 14px 16px; text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-secondary); border-bottom: 1px solid var(--border); }
+    .task-table th:first-child { width: 40px; text-align: center; }
+    .task-table td { padding: 14px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .task-table tr:hover { background: var(--bg-hover); }
+    .task-table tr.selected { background: rgba(99, 102, 241, 0.15); }
+    .task-checkbox { width: 18px; height: 18px; border-radius: 4px; border: 2px solid var(--border); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+    .task-checkbox:hover { border-color: var(--accent); }
+    .task-checkbox.checked { background: var(--accent); border-color: var(--accent); }
+    .task-checkbox.checked::after { content: '✓'; color: white; font-size: 11px; font-weight: bold; }
+    .task-name { font-weight: 500; color: var(--text-primary); }
+    .task-name a { color: inherit; text-decoration: none; }
+    .task-name a:hover { color: var(--accent); text-decoration: underline; }
+    .badge { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+    .badge-p0 { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .badge-p1 { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .badge-p2 { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+    .badge-p3 { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+    .badge-status-todo { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+    .badge-status-in-progress { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+    .badge-status-done { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+    .badge-status-blocked { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .due-date { display: flex; align-items: center; gap: 6px; }
+    .due-date.overdue { color: var(--danger); }
+    .due-date.soon { color: var(--warning); }
+    .loading { text-align: center; padding: 60px; color: var(--text-secondary); }
+    .empty-state { text-align: center; padding: 80px 40px; }
+    .empty-state-icon { font-size: 48px; margin-bottom: 16px; }
+    .empty-state h3 { font-size: 18px; margin-bottom: 8px; }
+    .empty-state p { color: var(--text-secondary); font-size: 14px; }
+    .toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 1000; display: flex; flex-direction: column; gap: 10px; }
+    .toast { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; min-width: 300px; display: flex; align-items: center; gap: 12px; animation: slideIn 0.3s ease; box-shadow: 0 10px 40px rgba(0,0,0,0.4); }
+    .toast.success { border-color: var(--success); }
+    .toast.error { border-color: var(--danger); }
+    @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+    .modal-overlay.visible { opacity: 1; pointer-events: all; }
+    .modal { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; width: 90%; max-width: 420px; transform: scale(0.95); transition: transform 0.2s; }
+    .modal-overlay.visible .modal { transform: scale(1); }
+    .modal h3 { margin-bottom: 8px; }
+    .modal p { color: var(--text-secondary); font-size: 14px; margin-bottom: 20px; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; text-transform: uppercase; }
+    .form-group input, .form-group select { width: 100%; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: var(--text-primary); font-size: 14px; }
+    .sync-indicator { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+    .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); animation: pulse 2s infinite; }
+    .sync-dot.syncing { background: var(--warning); animation: spin 1s linear infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="bg-gradient"></div>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-icon">⚡</div>
+        <div class="brand-text">
+          <h1>Task Batch Ops</h1>
+          <p>Mass edit tasks in Notion</p>
+          <div class="sync-indicator">
+            <div class="sync-dot" id="syncDot"></div>
+            <span id="syncText">Loading...</span>
+          </div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="btn" onclick="refreshTasks()">🔄 Refresh</button>
+      </div>
+    </header>
+
+    <div class="stats-grid">
+      <div class="stat-card" onclick="setFilter('all')" id="stat-all">
+        <div class="stat-label">Total Tasks</div>
+        <div class="stat-value" id="statTotal">-</div>
+        <div class="stat-desc">All active tasks</div>
+      </div>
+      <div class="stat-card danger" onclick="setFilter('overdue')" id="stat-overdue">
+        <div class="stat-label">Overdue</div>
+        <div class="stat-value" id="statOverdue" style="color: var(--danger);">-</div>
+        <div class="stat-desc">Needs attention</div>
+      </div>
+      <div class="stat-card" onclick="setFilter('p1')" id="stat-p1">
+        <div class="stat-label">P1 Priority</div>
+        <div class="stat-value" id="statP1" style="color: #fcd34d;">-</div>
+        <div class="stat-desc">High priority</div>
+      </div>
+      <div class="stat-card" onclick="setFilter('due-soon')" id="stat-soon">
+        <div class="stat-label">Due Soon</div>
+        <div class="stat-value" id="statSoon">-</div>
+        <div class="stat-desc">Next 3 days</div>
+      </div>
+    </div>
+
+    <div class="batch-bar" id="batchBar">
+      <div class="batch-info">
+        <div class="batch-count" id="batchCount">0</div>
+        <span>tasks selected</span>
+      </div>
+      <div class="batch-actions">
+        <button class="btn" onclick="batchReschedule()">📅 Reschedule</button>
+        <button class="btn" onclick="batchReprioritize()">🏷️ Reprioritize</button>
+        <button class="btn" onclick="batchMoveToInProgress()">▶️ Start</button>
+        <button class="btn btn-danger" onclick="batchClose()">✓ Close</button>
+      </div>
+    </div>
+
+    <div class="filters">
+      <input type="text" class="search-input" id="searchInput" placeholder="🔍 Search tasks..." oninput="applyFilters()">
+      <div class="filter-group">
+        <label>Status:</label>
+        <select id="statusFilter" onchange="applyFilters()">
+          <option value="all">All</option>
+          <option value="Todo">Todo</option>
+          <option value="In progress">In Progress</option>
+          <option value="Done">Done</option>
+          <option value="Blocked">Blocked</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Priority:</label>
+        <select id="priorityFilter" onchange="applyFilters()">
+          <option value="all">All</option>
+          <option value="P0">P0 - Critical</option>
+          <option value="P1">P1 - High</option>
+          <option value="P2">P2 - Medium</option>
+          <option value="P3">P3 - Low</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Assignee:</label>
+        <select id="assigneeFilter" onchange="applyFilters()">
+          <option value="all">All</option>
+          <option value="David">David</option>
+          <option value="Alice">Alice</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="task-table-container">
+      <table class="task-table">
+        <thead>
+          <tr>
+            <th><div class="task-checkbox" id="selectAllCheckbox" onclick="toggleSelectAll()"></div></th>
+            <th>Task</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Due Date</th>
+            <th>Assignee</th>
+          </tr>
+        </thead>
+        <tbody id="taskTableBody">
+          <tr><td colspan="6" class="loading">Loading tasks from Notion...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <div class="modal-overlay" id="rescheduleModal">
+    <div class="modal">
+      <h3>Reschedule Tasks</h3>
+      <p>Set new due date for <strong id="rescheduleCount">0</strong> selected tasks</p>
+      <div class="form-group">
+        <label>New Due Date</label>
+        <input type="date" id="newDueDate">
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('rescheduleModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="confirmReschedule()">Reschedule</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="reprioritizeModal">
+    <div class="modal">
+      <h3>Reprioritize Tasks</h3>
+      <p>Set new priority for <strong id="reprioritizeCount">0</strong> selected tasks</p>
+      <div class="form-group">
+        <label>New Priority</label>
+        <select id="newPriority">
+          <option value="P0">P0 - Critical</option>
+          <option value="P1">P1 - High</option>
+          <option value="P2">P2 - Medium</option>
+          <option value="P3">P3 - Low</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('reprioritizeModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="confirmReprioritize()">Update Priority</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PROXY_URL = 'https://notion-proxy.rla-alstn.workers.dev';
+    let allTasks = [], filteredTasks = [], selectedTasks = new Set(), currentFilter = 'all';
+
+    document.addEventListener('DOMContentLoaded', () => { loadTasks(); });
+
+    async function loadTasks() {
+      setSyncing(true);
+      try {
+        const response = await fetch(`${PROXY_URL}/tasks`);
+        const data = await response.json();
+        if (data.success) {
+          allTasks = data.tasks.map(task => ({
+            ...task,
+            isOverdue: task.due && new Date(task.due) < new Date(new Date().toDateString()),
+            isDueSoon: task.due && !task.isOverdue && getDaysUntil(task.due) <= 3
+          }));
+          applyFilters(); updateStats(); showToast('Tasks loaded successfully', 'success');
+        } else { showToast('Failed to load tasks', 'error'); }
+      } catch (error) {
+        console.error('Error loading tasks:', error);
+        showToast('Error loading tasks: ' + error.message, 'error');
+        document.getElementById('taskTableBody').innerHTML = `<tr><td colspan="6" class="empty-state"><div class="empty-state-icon">⚠️</div><h3>Failed to load tasks</h3><p>${error.message}</p></td></tr>`;
+      } finally { setSyncing(false); }
+    }
+
+    function refreshTasks() { loadTasks(); }
+
+    function setSyncing(syncing) {
+      const dot = document.getElementById('syncDot'), text = document.getElementById('syncText');
+      if (syncing) { dot.classList.add('syncing'); text.textContent = 'Syncing...'; }
+      else { dot.classList.remove('syncing'); text.textContent = `Last updated: ${new Date().toLocaleTimeString()}`; }
+    }
+
+    function updateStats() {
+      const total = allTasks.filter(t => t.status !== 'Done').length;
+      const overdue = allTasks.filter(t => t.isOverdue && t.status !== 'Done').length;
+      const p1 = allTasks.filter(t => t.priority === 'P1' && t.status !== 'Done').length;
+      const soon = allTasks.filter(t => t.isDueSoon && t.status !== 'Done').length;
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statOverdue').textContent = overdue;
+      document.getElementById('statP1').textContent = p1;
+      document.getElementById('statSoon').textContent = soon;
+    }
+
+    function setFilter(filter) {
+      currentFilter = filter;
+      document.querySelectorAll('.stat-card').forEach(card => card.classList.remove('active'));
+      document.getElementById(`stat-${filter}`)?.classList.add('active');
+      document.getElementById('statusFilter').value = 'all';
+      document.getElementById('priorityFilter').value = 'all';
+      applyFilters();
+    }
+
+    function applyFilters() {
+      const search = document.getElementById('searchInput').value.toLowerCase();
+      const status = document.getElementById('statusFilter').value;
+      const priority = document.getElementById('priorityFilter').value;
+      const assignee = document.getElementById('assigneeFilter').value;
+
+      filteredTasks = allTasks.filter(task => {
+        if (currentFilter === 'overdue' && (!task.isOverdue || task.status === 'Done')) return false;
+        if (currentFilter === 'p1' && task.priority !== 'P1') return false;
+        if (currentFilter === 'due-soon' && (!task.isDueSoon || task.status === 'Done')) return false;
+        if (status !== 'all' && task.status !== status) return false;
+        if (priority !== 'all' && task.priority !== priority) return false;
+        if (assignee !== 'all' && task.assignee !== assignee) return false;
+        if (search && !task.name.toLowerCase().includes(search)) return false;
+        return true;
+      });
+      renderTasks();
+    }
+
+    function renderTasks() {
+      const tbody = document.getElementById('taskTableBody');
+      if (filteredTasks.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-state"><div class="empty-state-icon">📭</div><h3>No tasks found</h3><p>Try adjusting your filters</p></td></tr>`;
+        return;
+      }
+      tbody.innerHTML = filteredTasks.map(task => `
+        <tr class="${selectedTasks.has(task.id) ? 'selected' : ''}" data-task-id="${task.id}">
+          <td><div class="task-checkbox ${selectedTasks.has(task.id) ? 'checked' : ''}" onclick="toggleTaskSelection('${task.id}')"></div></td>
+          <td class="task-name"><a href="https://www.notion.so/s7yle/${task.id.replace(/-/g, '')}" target="_blank">${escapeHtml(task.name)}</a></td>
+          <td>${task.priority ? `<span class="badge badge-${task.priority.toLowerCase()}">${task.priority}</span>` : '-'}</td>
+          <td><span class="badge badge-status-${task.status.toLowerCase().replace(' ', '-')}">${task.status}</span></td>
+          <td>${task.due ? `<div class="due-date ${task.isOverdue ? 'overdue' : ''} ${task.isDueSoon ? 'soon' : ''}">${task.isOverdue ? '⚠️ ' : task.isDueSoon ? '⏰ ' : '📅 '}${formatDate(task.due)}</div>` : '-'}</td>
+          <td>${task.assignee}</td>
+        </tr>
+      `).join('');
+      updateBatchBar(); updateSelectAllCheckbox();
+    }
+
+    function toggleTaskSelection(taskId) {
+      if (selectedTasks.has(taskId)) selectedTasks.delete(taskId);
+      else selectedTasks.add(taskId);
+      applyFilters();
+    }
+
+    function toggleSelectAll() {
+      const allSelected = filteredTasks.every(t => selectedTasks.has(t.id));
+      if (allSelected) filteredTasks.forEach(t => selectedTasks.delete(t.id));
+      else filteredTasks.forEach(t => selectedTasks.add(t.id));
+      applyFilters();
+    }
+
+    function updateSelectAllCheckbox() {
+      const checkbox = document.getElementById('selectAllCheckbox');
+      const allSelected = filteredTasks.length > 0 && filteredTasks.every(t => selectedTasks.has(t.id));
+      if (allSelected) checkbox.classList.add('checked');
+      else checkbox.classList.remove('checked');
+    }
+
+    function updateBatchBar() {
+      const bar = document.getElementById('batchBar'), count = document.getElementById('batchCount');
+      if (selectedTasks.size > 0) { bar.classList.add('visible'); count.textContent = selectedTasks.size; }
+      else bar.classList.remove('visible');
+    }
+
+    function batchReschedule() {
+      if (selectedTasks.size === 0) return;
+      document.getElementById('rescheduleCount').textContent = selectedTasks.size;
+      document.getElementById('newDueDate').value = new Date().toISOString().split('T')[0];
+      openModal('rescheduleModal');
+    }
+
+    function batchReprioritize() {
+      if (selectedTasks.size === 0) return;
+      document.getElementById('reprioritizeCount').textContent = selectedTasks.size;
+      openModal('reprioritizeModal');
+    }
+
+    function batchMoveToInProgress() {
+      if (selectedTasks.size === 0) return;
+      if (!confirm(`Move ${selectedTasks.size} tasks to "In Progress"?`)) return;
+      batchUpdate(Array.from(selectedTasks), { status: 'In progress' });
+    }
+
+    function batchClose() {
+      if (selectedTasks.size === 0) return;
+      if (!confirm(`Mark ${selectedTasks.size} tasks as "Done"?`)) return;
+      batchUpdate(Array.from(selectedTasks), { status: 'Done' });
+    }
+
+    async function confirmReschedule() {
+      const date = document.getElementById('newDueDate').value;
+      if (!date) { showToast('Please select a date', 'error'); return; }
+      closeModal('rescheduleModal');
+      await batchUpdate(Array.from(selectedTasks), { due: date });
+    }
+
+    async function confirmReprioritize() {
+      const priority = document.getElementById('newPriority').value;
+      closeModal('reprioritizeModal');
+      await batchUpdate(Array.from(selectedTasks), { priority });
+    }
+
+    async function batchUpdate(taskIds, updates) {
+      setSyncing(true);
+      let successCount = 0, failCount = 0;
+      for (const taskId of taskIds) {
+        try {
+          const response = await fetch(`${PROXY_URL}/tasks/${taskId}`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates)
+          });
+          if (response.ok) successCount++; else failCount++;
+        } catch (error) { failCount++; }
+      }
+      selectedTasks.clear(); await loadTasks(); setSyncing(false);
+      if (failCount === 0) showToast(`${successCount} tasks updated successfully`, 'success');
+      else showToast(`${successCount} updated, ${failCount} failed`, 'error');
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add('visible'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('visible'); }
+
+    function showToast(message, type) {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      toast.innerHTML = `${type === 'success' ? '✓' : '⚠️'} <span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => { toast.style.opacity = '0'; toast.style.transform = 'translateX(100%)'; setTimeout(() => toast.remove(), 300); }, 4000);
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div'); div.textContent = text; return div.innerHTML;
+    }
+
+    function formatDate(dateStr) {
+      const date = new Date(dateStr);
+      const today = new Date(); today.setHours(0,0,0,0);
+      const diff = Math.floor((date - today) / (1000 * 60 * 60 * 24));
+      if (diff === 0) return 'Today';
+      if (diff === 1) return 'Tomorrow';
+      if (diff === -1) return 'Yesterday';
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    function getDaysUntil(dateStr) {
+      const date = new Date(dateStr); date.setHours(0,0,0,0);
+      const today = new Date(); today.setHours(0,0,0,0);
+      return Math.floor((date - today) / (1000 * 60 * 60 * 24));
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "task-batch-ops",
+  "version": "1.0.0",
+  "description": "Batch operations dashboard for Notion tasks",
+  "scripts": {
+    "build": "echo 'Static site - no build needed'",
+    "deploy": "wrangler pages deploy . --project-name=task-batch-ops"
+  }
+}
